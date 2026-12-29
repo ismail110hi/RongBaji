@@ -47,23 +47,28 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
+      - name: Build signed APK
         if: steps.detect.outputs.type == 'android'
         working-directory: ${{ steps.detect.outputs.dir }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
-            chmod +x gradlew
-            ./gradlew assembleDebug
-          else
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::warning::No signing secrets, building a debug APK"
             gradle assembleDebug
+            exit 0
           fi
+          export KEYSTORE_FILE="$RUNNER_TEMP/upload.p12"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+          gradle assembleRelease
 
       - name: Upload APK
         if: steps.detect.outputs.type == 'android'
         uses: actions/upload-artifact@v6
         with:
           name: game-apk
-          path: ${{ steps.detect.outputs.dir }}/**/build/outputs/apk/debug/*.apk
+          path: ${{ steps.detect.outputs.dir }}/**/build/outputs/apk/*/*.apk
           if-no-files-found: error
 
       - name: Upload web game
